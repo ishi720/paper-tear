@@ -12,6 +12,7 @@ export const MAX_PAPERS = 12;
 /**
  * @typedef {object} Paper 机に置いた1枚の紙
  * @property {number} id
+ * @property {string} name 元の画像ファイルの名前から拡張子を除いたもの。書き出すファイル名に使う
  * @property {HTMLCanvasElement} img 紙の画像
  * @property {number} W 幅
  * @property {number} H 高さ
@@ -71,15 +72,26 @@ function paperCanvas(src) {
   return c;
 }
 
+/** @typedef {{canvas: HTMLCanvasElement, name: string}} PaperSource 紙にする画像と、元のファイル名（拡張子なし） */
+
+/**
+ * ファイル名から拡張子を除く。名前が残らないときは 'paper' にする。
+ * @param {string} filename
+ * @returns {string}
+ */
+function stem(filename) {
+  return (filename || '').replace(/\.[^.]*$/, '').trim() || 'paper';
+}
+
 /**
  * 画像ファイルを読み込み、紙用のキャンバスにする。
  * @param {File} file 画像ファイル
- * @returns {Promise<HTMLCanvasElement|null>} 読み込めなかったときは null
+ * @returns {Promise<PaperSource|null>} 読み込めなかったときは null
  */
 export function loadFile(file) {
   return new Promise((res) => {
     const url = URL.createObjectURL(file), im = new Image();
-    im.onload = () => { URL.revokeObjectURL(url); res(paperCanvas(im)); };
+    im.onload = () => { URL.revokeObjectURL(url); res({ canvas: paperCanvas(im), name: stem(file.name) }); };
     im.onerror = () => { URL.revokeObjectURL(url); res(null); };
     im.src = url;
   });
@@ -88,16 +100,17 @@ export function loadFile(file) {
 /**
  * キャンバスから紙のデータを作る。判定用の G×G のサンプル点と、一覧用のサムネイルも用意する。
  * @param {HTMLCanvasElement} c 紙の画像
+ * @param {string} name 元のファイル名（拡張子なし）
  * @returns {Paper}
  */
-function makePaper(c) {
+function makePaper(c, name) {
   const W = c.width, H = c.height, sx = new Float32Array(G * G), sy = new Float32Array(G * G);
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
     sx[j * G + i] = ((i + 0.5) * W) / G; sy[j * G + i] = ((j + 0.5) * H) / G;
   }
   const th = 96, tw = Math.round((W * th) / H), t = document.createElement('canvas');
   t.width = tw; t.height = th; t.getContext('2d').drawImage(c, 0, 0, tw, th);
-  return { id: ++uid, img: c, W, H, sx, sy, hx: null, hy: null, rot0: 0, thumb: t.toDataURL('image/jpeg', 0.8), history: [], future: [] };
+  return { id: ++uid, name, img: c, W, H, sx, sy, hx: null, hy: null, rot0: 0, thumb: t.toDataURL('image/jpeg', 0.8), history: [], future: [] };
 }
 
 /**
@@ -437,14 +450,14 @@ export class Desk {
   /**
    * 紙を机に追加して並べ直す。MAX_PAPERS を超える分は無視する。
    * 履歴は紙ごとなので、追加しても「一つ戻す」で紙が消えることはない。
-   * @param {HTMLCanvasElement[]} canvases 紙の画像
+   * @param {PaperSource[]} sources 紙の画像と元のファイル名
    * @returns {number} 追加した枚数
    */
-  add(canvases) {
-    const list = canvases.slice(0, MAX_PAPERS - this.papers.length);
+  add(sources) {
+    const list = sources.slice(0, MAX_PAPERS - this.papers.length);
     if (!list.length) return 0;
-    for (const c of list) {
-      const paper = makePaper(c);
+    for (const s of list) {
+      const paper = makePaper(s.canvas, s.name);
       this.touched = { paperId: paper.id, seq: this.touched.seq + 1 };
       paper.rot0 = this.papers.length ? (Math.random() - 0.5) * 0.06 : 0;
       this.papers.push(paper);

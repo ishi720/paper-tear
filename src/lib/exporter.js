@@ -5,8 +5,8 @@ import { drawPiece, pieceBounds } from './desk.js';
 /** @typedef {import('./desk.js').Desk} Desk */
 /** @typedef {import('./desk.js').Piece} Piece */
 /** @typedef {import('./desk.js').Bounds} Bounds */
-/** @typedef {{name: string, pieces: Piece[], bounds: Bounds}} ExportJob 書き出す1ファイル分 */
-/** @typedef {{name: string, blob: Blob, url: string, w: number, h: number}} ExportImage 書き出した画像。url は object URL */
+/** @typedef {{name: string, base: string, pieces: Piece[], bounds: Bounds}} ExportJob 書き出す1ファイル分。base はもとにした名前（ZIP の名前に使う） */
+/** @typedef {{name: string, base: string, blob: Blob, url: string, w: number, h: number}} ExportImage 書き出した画像。url は object URL */
 
 /** 書き出す画像の長辺の上限（ピクセル） */
 const MAX_SIDE = 4096;
@@ -27,16 +27,34 @@ function union(list, margin) {
 }
 
 /**
- * 書き出すファイル名の共通の頭（例: "papertear_20261104-1130"）。同じ回に書き出したファイルが並ぶようにする。
+ * 元のファイル名が決まらないとき（複数の紙をまとめるとき）に使う名前（例: "papertear_20261104-1130"）。
  * @returns {string}
  */
-function stamp() {
+export function stamp() {
   const d = new Date(), z = (n) => String(n).padStart(2, '0');
   return `papertear_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}`;
 }
 
 /**
+ * ファイル名が重なったら「 (2)」のように番号を付けて、すべて別の名前にする。同じ名前の画像を2枚置いたときのため。
+ * @param {ExportJob[]} jobs
+ * @returns {ExportJob[]}
+ */
+function uniqueNames(jobs) {
+  const used = new Set();
+  for (const job of jobs) {
+    const head = job.name.replace(/\.png$/, '');
+    let name = job.name;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${head} (${n}).png`;
+    used.add(name.toLowerCase());
+    job.name = name;
+  }
+  return jobs;
+}
+
+/**
  * 書き出すファイルの一覧を作る。描画はしないので、枚数の表示にも使える。
+ * ファイル名は元の画像ファイルの名前をもとにする（例: "photo.jpg" → "photo.png" / "photo_piece-01.png"）。
  * @param {Desk} desk
  * @param {'piece'|'paper'|'desk'} unit 書き出しの単位
  * @returns {ExportJob[]}
@@ -44,18 +62,24 @@ function stamp() {
 export function planExport(desk, unit) {
   const list = desk.pieces.slice();
   if (!list.length) return [];
-  const pre = stamp();
   if (unit === 'piece') {
-    const w = String(list.length).length < 2 ? 2 : String(list.length).length;
-    return list.map((p, i) => ({ name: `${pre}_piece-${String(i + 1).padStart(w, '0')}.png`, pieces: [p], bounds: pieceBounds(p) }));
+    const total = new Map(), seen = new Map();
+    for (const p of list) total.set(p.paper, (total.get(p.paper) || 0) + 1);
+    return uniqueNames(list.map((p) => {
+      const i = (seen.get(p.paper) || 0) + 1, w = Math.max(2, String(total.get(p.paper)).length);
+      seen.set(p.paper, i);
+      return { name: `${p.paper.name}_piece-${String(i).padStart(w, '0')}.png`, base: p.paper.name, pieces: [p], bounds: pieceBounds(p) };
+    }));
   }
   if (unit === 'paper') {
-    return desk.papers
-      .map((paper, i) => ({ i, pieces: list.filter((p) => p.paper === paper) }))
+    return uniqueNames(desk.papers
+      .map((paper) => ({ paper, pieces: list.filter((p) => p.paper === paper) }))
       .filter((g) => g.pieces.length)
-      .map((g) => ({ name: `${pre}_paper-${g.i + 1}.png`, pieces: g.pieces, bounds: union(g.pieces, 16) }));
+      .map((g) => ({ name: `${g.paper.name}.png`, base: g.paper.name, pieces: g.pieces, bounds: union(g.pieces, 16) })));
   }
-  return [{ name: `${pre}_desk.png`, pieces: list, bounds: union(list, 24) }];
+  const names = new Set(list.map((p) => p.paper.name));
+  const base = names.size === 1 ? [...names][0] : stamp();
+  return [{ name: `${base}.png`, base, pieces: list, bounds: union(list, 24) }];
 }
 
 /**
@@ -73,7 +97,7 @@ function render(job, background) {
   if (background) { g.fillStyle = background; g.fillRect(0, 0, c.width, c.height); }
   g.scale(k, k); g.translate(-x0, -y0);
   for (const p of job.pieces) drawPiece(g, p);
-  return new Promise((res) => c.toBlob((blob) => res({ name: job.name, blob, url: URL.createObjectURL(blob), w: c.width, h: c.height }), 'image/png'));
+  return new Promise((res) => c.toBlob((blob) => res({ name: job.name, base: job.base, blob, url: URL.createObjectURL(blob), w: c.width, h: c.height }), 'image/png'));
 }
 
 /**

@@ -1,5 +1,6 @@
 <script>
   import { saveFile, makeZip } from './save.js';
+  import { stamp } from './exporter.js';
 
   let { images = [], onclose } = $props();
   let status = $state('');
@@ -24,10 +25,11 @@
    * @param {{name: string, blob: Blob}} im
    */
   const saveOne = (im) => run(() => saveFile(im.name, im.blob));
-  /** すべての画像を ZIP にまとめて保存する。 */
+  /** すべての画像を ZIP にまとめて保存する。元の画像が1つなら、その名前を ZIP の名前にする。 */
   const saveAll = () => run(async () => {
     const zip = await makeZip(images);
-    return saveFile(images[0].name.replace(/_(piece|paper)-[^_]*\.png$/, '') + '.zip', zip);
+    const bases = new Set(images.map((im) => im.base));
+    return saveFile(`${bases.size === 1 ? images[0].base : stamp()}.zip`, zip);
   });
 </script>
 

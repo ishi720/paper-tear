@@ -63,9 +63,9 @@
     if (!files.length) return;
     const room = MAX_PAPERS - engine.papers.length;
     if (room <= 0) { say(`紙は${MAX_PAPERS}枚まで置けます。どれかを削除してから追加してください。`); return; }
-    const canvases = (await Promise.all(files.slice(0, room).map(loadFile))).filter(Boolean);
-    if (!canvases.length) { say('画像を読み込めませんでした。JPEG か PNG で試してください。'); return; }
-    engine.add(canvases);
+    const sources = (await Promise.all(files.slice(0, room).map(loadFile))).filter(Boolean);
+    if (!sources.length) { say('画像を読み込めませんでした。JPEG か PNG で試してください。'); return; }
+    engine.add(sources);
     if (files.length > room) say(`紙は${MAX_PAPERS}枚まで置けるので、${room}枚だけ追加しました。`);
   }
 
