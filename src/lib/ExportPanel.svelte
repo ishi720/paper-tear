@@ -10,9 +10,8 @@
   const units = [
     ['piece', 'ピースごと', '破ったピースを1枚ずつ、それぞれの形で切り抜きます。'],
     ['paper', '紙ごと', '同じ紙から出たピースを、今の並びのまま1枚にまとめます。'],
-    ['desk', '机全体', '机の上のピースを、見た目のまま1枚にします。'],
   ];
-  const backgrounds = [['none', '透明'], ['white', '白'], ['desk', '机の色']];
+  const backgrounds = [['none', '透明'], ['white', '白']];
   const unitNote = $derived(units.find((u) => u[0] === unit)[2]);
 </script>
 

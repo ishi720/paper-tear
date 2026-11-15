@@ -1,5 +1,5 @@
 // Turns pieces on the desk into PNG images.
-// unit: 'piece' (one image per piece) | 'paper' (one per source paper) | 'desk' (one image of everything)
+// unit: 'piece' (one image per piece) | 'paper' (one per source paper)
 import { drawPiece, pieceBounds } from './desk.js';
 
 /** @typedef {import('./desk.js').Desk} Desk */
@@ -27,7 +27,7 @@ function union(list, margin) {
 }
 
 /**
- * 元のファイル名が決まらないとき（複数の紙をまとめるとき）に使う名前（例: "papertear_20261104-1130"）。
+ * 元のファイル名が1つに決まらないとき（複数の紙の画像を ZIP にまとめるとき）に使う名前（例: "papertear_20261104-1130"）。
  * @returns {string}
  */
 export function stamp() {
@@ -56,7 +56,7 @@ function uniqueNames(jobs) {
  * 書き出すファイルの一覧を作る。描画はしないので、枚数の表示にも使える。
  * ファイル名は元の画像ファイルの名前をもとにする（例: "photo.jpg" → "photo.png" / "photo_piece-01.png"）。
  * @param {Desk} desk
- * @param {'piece'|'paper'|'desk'} unit 書き出しの単位
+ * @param {'piece'|'paper'} unit 書き出しの単位
  * @returns {ExportJob[]}
  */
 export function planExport(desk, unit) {
@@ -71,15 +71,10 @@ export function planExport(desk, unit) {
       return { name: `${p.paper.name}_piece-${String(i).padStart(w, '0')}.png`, base: p.paper.name, pieces: [p], bounds: pieceBounds(p) };
     }));
   }
-  if (unit === 'paper') {
-    return uniqueNames(desk.papers
-      .map((paper) => ({ paper, pieces: list.filter((p) => p.paper === paper) }))
-      .filter((g) => g.pieces.length)
-      .map((g) => ({ name: `${g.paper.name}.png`, base: g.paper.name, pieces: g.pieces, bounds: union(g.pieces, 16) })));
-  }
-  const names = new Set(list.map((p) => p.paper.name));
-  const base = names.size === 1 ? [...names][0] : stamp();
-  return [{ name: `${base}.png`, base, pieces: list, bounds: union(list, 24) }];
+  return uniqueNames(desk.papers
+    .map((paper) => ({ paper, pieces: list.filter((p) => p.paper === paper) }))
+    .filter((g) => g.pieces.length)
+    .map((g) => ({ name: `${g.paper.name}.png`, base: g.paper.name, pieces: g.pieces, bounds: union(g.pieces, 16) })));
 }
 
 /**
@@ -103,11 +98,10 @@ function render(job, background) {
 /**
  * 机の上のピースを PNG 画像に書き出す。
  * @param {Desk} desk
- * @param {{unit: 'piece'|'paper'|'desk', background: 'none'|'white'|'desk'}} opts 書き出しの単位と背景
+ * @param {{unit: 'piece'|'paper', background: 'none'|'white'}} opts 書き出しの単位と背景
  * @returns {Promise<ExportImage[]>}
  */
 export function exportImages(desk, { unit, background }) {
-  const desktop = getComputedStyle(document.documentElement).getPropertyValue('--desk').trim();
-  const bg = background === 'desk' ? desktop : background === 'white' ? '#ffffff' : null;
+  const bg = background === 'white' ? '#ffffff' : null;
   return Promise.all(planExport(desk, unit).map((job) => render(job, bg)));
 }
